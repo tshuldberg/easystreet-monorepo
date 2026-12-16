@@ -24,6 +24,13 @@ export {
 } from "./holidayCalculator";
 
 export {
+    SF_TIME_ZONE,
+    getSFDateKey,
+    getSFDateParts,
+    makeSFDate,
+} from "./sfCalendar";
+
+export {
     ruleAppliesTo,
     getStatus,
     getNextSweepingTime,

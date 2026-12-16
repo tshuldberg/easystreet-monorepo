@@ -9,7 +9,7 @@ import ReactMapGL, {
     type ViewStateChangeEvent,
 } from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { getMapColorStatus, MAP_COLORS } from "@repo/shared";
+import { getMapColorStatus, getSFDateKey, makeSFDate, MAP_COLORS } from "@repo/shared";
 import type { MapColorStatus } from "@repo/shared";
 
 interface Segment {
@@ -94,7 +94,7 @@ export function Map({
         [onBoundsChange],
     );
 
-    const dayKey = new Date().toDateString();
+    const dayKey = getSFDateKey();
     const colorGroups = useMemo(() => {
         const grouped: Record<MapColorStatus, Segment[]> = {
             red: [],
@@ -103,7 +103,8 @@ export function Map({
             green: [],
             gray: [],
         };
-        const referenceDate = new Date(dayKey);
+        const [year, month, day] = dayKey.split("-").map(Number);
+        const referenceDate = makeSFDate(year!, month!, day!);
         for (const segment of segments) {
             const color = getMapColorStatus(segment.rules, referenceDate);
             grouped[color].push(segment);

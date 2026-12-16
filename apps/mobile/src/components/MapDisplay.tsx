@@ -5,6 +5,8 @@ import {
     getMapColorStatus,
     getMapColorsForCity,
     getCityConfig,
+    getSFDateKey,
+    makeSFDate,
 } from "@repo/shared";
 
 interface Segment {
@@ -46,10 +48,11 @@ export function MapDisplay({
     const mapRef = useRef<MapView>(null);
     const mapColors = getMapColorsForCity(cityCode);
     const cityCenter = getCityConfig(cityCode).center;
-    const dayKey = new Date().toDateString();
+    const dayKey = getSFDateKey();
 
     const segmentsWithColors = useMemo(() => {
-        const referenceDate = new Date(dayKey);
+        const [year, month, day] = dayKey.split("-").map(Number);
+        const referenceDate = makeSFDate(year!, month!, day!);
         return segments.map((segment) => ({
             segment,
             color: getMapColorStatus(segment.rules, referenceDate),

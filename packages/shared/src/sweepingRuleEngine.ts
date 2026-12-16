@@ -1,9 +1,5 @@
-/**
- * Core sweeping rule evaluation engine.
- * Ported from SweepingRuleEngine.swift and StreetSweepingData.swift.
- */
-
 import { isHoliday } from "./holidayCalculator";
+import { addSFDays, getSFDateParts, makeSFDate } from "./sfCalendar";
 import type { SweepingRule, SweepingStatus, MapColorStatus } from "./types";
 
 /**
@@ -14,15 +10,13 @@ export function ruleAppliesTo(rule: SweepingRule, date: Date): boolean {
     // Holiday rules ignore the weekday and week of month: they apply on every holiday.
     if (rule.kind === "holiday") return isHoliday(date);
 
-    // dayOfWeek: 1=Sunday in our model, JS getDay() returns 0=Sunday
-    const jsDay = date.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
-    const ruleDay = jsDay + 1; // Convert to 1=Sun, 2=Mon, ..., 7=Sat
+    const sf = getSFDateParts(date);
+    const ruleDay = sf.dayOfWeek + 1;
     if (ruleDay !== rule.dayOfWeek) return false;
 
     // Week of month = nth occurrence of the weekday (days 1-7 = 1st, 8-14 = 2nd, ...).
     if (rule.weeksOfMonth.length > 0) {
-        const dayOfMonth = date.getDate();
-        const weekOfMonth = Math.ceil(dayOfMonth / 7);
+        const weekOfMonth = Math.ceil(sf.day / 7);
         if (!rule.weeksOfMonth.includes(weekOfMonth)) return false;
     }
 
@@ -44,13 +38,6 @@ function parseTime(time: string): { hours: number; minutes: number } | null {
     return { hours, minutes };
 }
 
-/** Create a Date on the same day as `date` but at the given hour:minute. */
-function setTimeOnDate(date: Date, hours: number, minutes: number): Date {
-    const result = new Date(date);
-    result.setHours(hours, minutes, 0, 0);
-    return result;
-}
-
 /**
  * Determine sweeping status for a set of rules at a given time.
  * Matches Swift SweepingRuleEngine.determineStatus(for:at:).
@@ -62,6 +49,7 @@ export function getStatus(
 ): SweepingStatus {
     if (rules.length === 0) return { type: "noData" };
 
+    const sfAt = getSFDateParts(at);
     const todaySweepWindows: Array<{ start: Date; end: Date }> = [];
     let hadParseError = false;
 
@@ -75,8 +63,20 @@ export function getStatus(
             continue;
         }
 
-        const sweepStart = setTimeOnDate(at, startParsed.hours, startParsed.minutes);
-        const sweepEnd = setTimeOnDate(at, endParsed.hours, endParsed.minutes);
+        const sweepStart = makeSFDate(
+            sfAt.year,
+            sfAt.month,
+            sfAt.day,
+            startParsed.hours,
+            startParsed.minutes,
+        );
+        const sweepEnd = makeSFDate(
+            sfAt.year,
+            sfAt.month,
+            sfAt.day,
+            endParsed.hours,
+            endParsed.minutes,
+        );
         todaySweepWindows.push({ start: sweepStart, end: sweepEnd });
     }
 
@@ -145,17 +145,19 @@ export function getNextSweepingTime(
     rules: SweepingRule[],
     after: Date = new Date(),
 ): Date | null {
+    const sfAfter = getSFDateParts(after);
+    const todayStart = makeSFDate(sfAfter.year, sfAfter.month, sfAfter.day);
     let earliest: Date | null = null;
 
     for (const rule of rules) {
         const startParsed = parseTime(rule.startTime);
         if (!startParsed) continue;
 
-        const today = new Date(after);
-        today.setHours(0, 0, 0, 0);
-        if (ruleAppliesTo(rule, today)) {
-            const todaySweepStart = setTimeOnDate(
-                today,
+        if (ruleAppliesTo(rule, todayStart)) {
+            const todaySweepStart = makeSFDate(
+                sfAfter.year,
+                sfAfter.month,
+                sfAfter.day,
                 startParsed.hours,
                 startParsed.minutes,
             );
@@ -168,13 +170,19 @@ export function getNextSweepingTime(
         }
 
         for (let dayOffset = 1; dayOffset <= 180; dayOffset++) {
-            const checkDate = new Date(after);
-            checkDate.setDate(checkDate.getDate() + dayOffset);
-            checkDate.setHours(0, 0, 0, 0); // Normalize to start of day
+            const nextDay = addSFDays(
+                sfAfter.year,
+                sfAfter.month,
+                sfAfter.day,
+                dayOffset,
+            );
+            const checkDate = makeSFDate(nextDay.year, nextDay.month, nextDay.day);
 
             if (ruleAppliesTo(rule, checkDate)) {
-                const sweepDate = setTimeOnDate(
-                    checkDate,
+                const sweepDate = makeSFDate(
+                    nextDay.year,
+                    nextDay.month,
+                    nextDay.day,
                     startParsed.hours,
                     startParsed.minutes,
                 );
@@ -205,9 +213,10 @@ export function getMapColorStatus(
     }
 
     // Check next 3 days
+    const sfRef = getSFDateParts(referenceDate);
     for (let dayOffset = 1; dayOffset <= 3; dayOffset++) {
-        const futureDate = new Date(referenceDate);
-        futureDate.setDate(futureDate.getDate() + dayOffset);
+        const future = addSFDays(sfRef.year, sfRef.month, sfRef.day, dayOffset);
+        const futureDate = makeSFDate(future.year, future.month, future.day);
         if (rules.some((rule) => ruleAppliesTo(rule, futureDate))) {
             return dayOffset === 1 ? "orange" : "yellow";
         }
